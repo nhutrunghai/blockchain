@@ -9,6 +9,7 @@ $ErrorActionPreference = 'Stop'
 $scriptRoot = Split-Path -Parent $MyInvocation.MyCommand.Definition
 $projectRoot = $scriptRoot
 Set-Location -LiteralPath $projectRoot
+$env:COMPOSE_PROJECT_NAME = 'blocktrain'
 
 function Fail([string]$Message) {
     Write-Error $Message
@@ -68,12 +69,24 @@ if (-not (Wait-Rpc 'http://localhost:8545')) {
 }
 
 Write-Host '  2/5 Deploying Smart Contract...'
-$deployState = docker inspect --format '{{.State.Status}}' agri-trace-hardhat-deploy 2>$null
-$deployExitCode = docker inspect --format '{{.State.ExitCode}}' agri-trace-hardhat-deploy 2>$null
-if ($deployState -ne 'exited' -or $deployExitCode -ne '0') {
-    & docker compose rm --force --stop hardhat-deploy *> $null
-    & docker compose run --rm --no-deps hardhat-deploy
+$deployStatus = (& docker ps -a --filter 'name=^/agri-trace-hardhat-deploy$' --format '{{.Status}}' 2>$null | Out-String).Trim()
+if ($deployStatus -notmatch '^Exited \(0\)') {
+    & docker compose up --detach hardhat-deploy
     if ($LASTEXITCODE -ne 0) {
+        Fail "Could not start Smart Contract deployment. Run: docker compose logs hardhat-deploy"
+    }
+
+    $deploymentFinished = $false
+    for ($attempt = 1; $attempt -le 120; $attempt++) {
+        $deployStatus = (& docker ps -a --filter 'name=^/agri-trace-hardhat-deploy$' --format '{{.Status}}' 2>$null | Out-String).Trim()
+        if ($deployStatus -match '^Exited \(') {
+            $deploymentFinished = $true
+            break
+        }
+        Start-Sleep -Seconds 1
+    }
+
+    if (-not $deploymentFinished -or $deployStatus -notmatch '^Exited \(0\)') {
         Fail "Smart Contract deployment failed. Run: docker compose logs hardhat-deploy"
     }
 } else {
