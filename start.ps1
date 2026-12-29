@@ -7,7 +7,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $scriptRoot = Split-Path -Parent $MyInvocation.MyCommand.Definition
-$projectRoot = Split-Path -Parent $scriptRoot
+$projectRoot = $scriptRoot
 Set-Location -LiteralPath $projectRoot
 
 function Fail([string]$Message) {
