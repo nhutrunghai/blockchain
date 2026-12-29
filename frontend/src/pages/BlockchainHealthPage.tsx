@@ -1,0 +1,14 @@
+import { useEffect, useState } from 'react';
+import { api } from '../api';
+import { BlockchainHealthResponse } from '../types';
+
+export default function BlockchainHealthPage() {
+  const [data, setData] = useState<BlockchainHealthResponse | null>(null); const [error, setError] = useState('');
+  useEffect(() => { api.blockchainHealth().then(setData).catch((e) => setError((e as Error).message)); }, []);
+  if (error) return <div className="rounded-lg bg-red-50 p-4 text-sm text-red-700">{error}</div>;
+  if (!data) return <p className="text-sm text-slate-400">Đang kiểm tra Blockchain...</p>;
+  const { summary } = data;
+  return <div className="space-y-5"><div><h1 className="text-2xl font-bold text-[#111b2e]">Blockchain Health Dashboard</h1><p className="mt-1 text-sm text-slate-500">Kiểm tra tính toàn vẹn của chain, Merkle Root và chữ ký số.</p></div><div className={`rounded-xl border p-4 ${summary.invalidChains || summary.invalidBlocks ? 'border-red-200 bg-red-50' : 'border-emerald-200 bg-emerald-50'}`}><p className={`font-bold ${summary.invalidChains || summary.invalidBlocks ? 'text-red-700' : 'text-emerald-700'}`}>{summary.invalidChains || summary.invalidBlocks ? '⚠ Phát hiện sai lệch Blockchain' : '✓ Blockchain đang khỏe mạnh'}</p><p className="mt-1 text-xs text-slate-500">Kiểm tra lúc {new Date(data.checkedAt).toLocaleString('vi-VN')}</p></div><div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"><Metric label="Tổng chain" value={summary.totalBatches} /><Metric label="Chain hợp lệ" value={summary.validChains} /><Metric label="Block hợp lệ" value={`${summary.validBlocks}/${summary.totalBlocks}`} /><Metric label="Chữ ký số" value={`${summary.signedBlocks} block`} /></div><div className="grid gap-4 sm:grid-cols-2"><Metric label="Merkle Root hợp lệ" value={`${summary.validMerkleRoots}/${summary.totalBlocks}`} /><Metric label="Chain lỗi" value={summary.invalidChains} /></div><section className="rounded-xl border bg-white p-5 shadow-sm"><h2 className="mb-3 font-bold">Trạng thái theo lô</h2>{data.chains.map((chain) => <div key={chain.batchCode} className="flex flex-wrap items-center justify-between gap-2 border-b py-3 last:border-0"><span className="font-semibold">{chain.batchCode} <small className="font-normal text-slate-400">({chain.blockCount} block)</small></span><span className={`rounded-full px-2 py-1 text-xs font-semibold ${chain.isValid ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}`}>{chain.isValid ? 'Hợp lệ' : `Lỗi block #${chain.invalidBlockIndex}`}</span></div>)}{!data.chains.length && <p className="text-sm text-slate-400">Chưa có chain.</p>}</section></div>;
+}
+
+function Metric({ label, value }: { label: string; value: string | number }) { return <div className="rounded-xl border bg-white p-5 shadow-sm"><p className="text-xs text-slate-500">{label}</p><p className="mt-2 text-2xl font-bold text-[#172033]">{value}</p></div>; }

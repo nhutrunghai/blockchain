@@ -1,0 +1,12 @@
+import { Router } from 'express';
+import { acceptHandover, addBlock, createBatch, listBatches, proposeHandover, recallBatch } from '../controllers/batch.controller';
+import { authenticate, authorize } from '../middleware/auth.middleware';
+import { asyncHandler } from '../middleware/async-handler';
+const router = Router();
+router.get('/', authenticate, asyncHandler(listBatches));
+router.post('/', authenticate, authorize('FARMER'), asyncHandler(createBatch));
+router.post('/:batchCode/blocks', authenticate, authorize('FARMER', 'PACKAGER', 'LOGISTICS'), asyncHandler(addBlock));
+router.post('/:batchCode/handover', authenticate, authorize('FARMER', 'PACKAGER', 'LOGISTICS'), asyncHandler(proposeHandover));
+router.post('/:batchCode/handover/accept', authenticate, authorize('FARMER', 'PACKAGER', 'LOGISTICS'), asyncHandler(acceptHandover));
+router.post('/:batchCode/recall', authenticate, authorize('ADMIN'), asyncHandler(recallBatch));
+export { router as batchRouter };

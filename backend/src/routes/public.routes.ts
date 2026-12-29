@@ -1,0 +1,10 @@
+import { Router } from 'express';
+import { getMerkleProof, listPublicBatches, traceBatch } from '../controllers/batch.controller';
+import { verifyTransaction } from '../controllers/advanced.controller';
+import { asyncHandler } from '../middleware/async-handler';
+const router = Router();
+router.get('/trace/:batchCode', asyncHandler(traceBatch));
+router.get('/trace/:batchCode/blocks/:index/merkle-proof', asyncHandler(getMerkleProof));
+router.get('/verify-transaction', asyncHandler(verifyTransaction));
+router.get('/batches', asyncHandler(listPublicBatches));
+export default router;
