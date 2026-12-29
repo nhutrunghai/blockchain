@@ -61,6 +61,28 @@ function Has-ContractCode([string]$Url, [string]$Address) {
     }
 }
 
+function Get-DeployedContractAddress {
+    $temporaryFile = Join-Path ([System.IO.Path]::GetTempPath()) "agritrace-deployment-$([guid]::NewGuid().ToString('N')).json"
+    try {
+        & docker cp 'agri-trace-hardhat-deploy:/app/deployment.local.json' $temporaryFile *> $null
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $temporaryFile)) {
+            return $null
+        }
+
+        $deployment = Get-Content -LiteralPath $temporaryFile -Raw | ConvertFrom-Json
+        if ($deployment.address -and $deployment.address -match '^0x[a-fA-F0-9]{40}$') {
+            return [string]$deployment.address
+        }
+        return $null
+    } catch {
+        return $null
+    } finally {
+        if (Test-Path -LiteralPath $temporaryFile) {
+            Remove-Item -LiteralPath $temporaryFile -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
 function Remove-StaleContainer([string]$Name) {
     $containerId = (& docker ps -a --filter "name=^/$Name$" --format '{{.ID}}' 2>$null | Out-String).Trim()
     if (-not $containerId) {
@@ -115,9 +137,16 @@ if (-not (Wait-Rpc 'http://localhost:8545')) {
 }
 
 Write-Host '  2/5 Deploying Smart Contract...'
-$contractAddress = '0x5FbDB2315678afecb367f032d93F642f64180aa3'
-$contractReady = Has-ContractCode 'http://localhost:8545' $contractAddress
+$contractAddress = $null
+$contractReady = $false
 $deployStatus = (& docker ps -a --filter 'name=^/agri-trace-hardhat-deploy$' --format '{{.Status}}' 2>$null | Out-String).Trim()
+if ($deployStatus -match '^Exited \(0\)') {
+    $contractAddress = Get-DeployedContractAddress
+    if ($contractAddress) {
+        $contractReady = Has-ContractCode 'http://localhost:8545' $contractAddress
+    }
+}
+
 if (-not $contractReady) {
     Write-Host '  Contract bytecode was not found at the configured address; resetting the local Hardhat chain...' -ForegroundColor Yellow
     & docker rm --force agri-trace-hardhat agri-trace-hardhat-deploy *> $null
@@ -158,12 +187,26 @@ if ($deployStatus -notmatch '^Exited \(0\)' -or -not $contractReady) {
     if (-not $deploymentFinished -or $deployStatus -notmatch '^Exited \(0\)') {
         Fail "Smart Contract deployment failed. Run: docker compose logs hardhat-deploy"
     }
+    $contractAddress = Get-DeployedContractAddress
+    if (-not $contractAddress) {
+        Fail 'Could not read the deployed Smart Contract address from hardhat-deploy.'
+    }
+    $contractReady = Has-ContractCode 'http://localhost:8545' $contractAddress
+    if (-not $contractReady) {
+        Fail "Smart Contract has no bytecode at $contractAddress."
+    }
 } else {
     Write-Host '  Smart Contract deployment already completed; keeping the existing local chain.'
 }
 
+if (-not $contractAddress) {
+    Fail 'Smart Contract address is unavailable.'
+}
+$env:BLOCKCHAIN_CONTRACT_ADDRESS = $contractAddress
+Write-Host "  Smart Contract: $contractAddress" -ForegroundColor Green
+
 Write-Host '  3/5 Starting backend and frontend...'
-$appArgs = @('compose', 'up', '--detach')
+$appArgs = @('compose', 'up', '--detach', '--force-recreate')
 if (-not $NoBuild -or $Build) { $appArgs += '--build' }
 $appArgs += @('backend', 'frontend')
 & docker @appArgs
