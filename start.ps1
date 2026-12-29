@@ -46,6 +46,21 @@ function Wait-Rpc([string]$Url) {
     return $false
 }
 
+function Has-ContractCode([string]$Url, [string]$Address) {
+    try {
+        $body = @{
+            jsonrpc = '2.0'
+            id = 1
+            method = 'eth_getCode'
+            params = @($Address, 'latest')
+        } | ConvertTo-Json -Compress
+        $response = Invoke-RestMethod -Uri $Url -Method Post -ContentType 'application/json' -Body $body -TimeoutSec 2
+        return $response.result -and $response.result -ne '0x' -and $response.result -ne '0x0'
+    } catch {
+        return $false
+    }
+}
+
 function Remove-StaleContainer([string]$Name) {
     $containerId = (& docker ps -a --filter "name=^/$Name$" --format '{{.ID}}' 2>$null | Out-String).Trim()
     if (-not $containerId) {
@@ -100,8 +115,31 @@ if (-not (Wait-Rpc 'http://localhost:8545')) {
 }
 
 Write-Host '  2/5 Deploying Smart Contract...'
+$contractAddress = '0x5FbDB2315678afecb367f032d93F642f64180aa3'
+$contractReady = Has-ContractCode 'http://localhost:8545' $contractAddress
 $deployStatus = (& docker ps -a --filter 'name=^/agri-trace-hardhat-deploy$' --format '{{.Status}}' 2>$null | Out-String).Trim()
-if ($deployStatus -notmatch '^Exited \(0\)') {
+if (-not $contractReady) {
+    Write-Host '  Contract bytecode was not found at the configured address; resetting the local Hardhat chain...' -ForegroundColor Yellow
+    & docker rm --force agri-trace-hardhat agri-trace-hardhat-deploy *> $null
+    if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne 1) {
+        Fail 'Could not reset the local Hardhat chain.'
+    }
+
+    $hardhatArgs = @('compose', 'up', '--detach')
+    if (-not $NoBuild -or $Build) { $hardhatArgs += '--build' }
+    $hardhatArgs += 'hardhat'
+    & docker @hardhatArgs
+    if ($LASTEXITCODE -ne 0) {
+        Fail "Could not restart Hardhat. Exit code: $LASTEXITCODE."
+    }
+    if (-not (Wait-Rpc 'http://localhost:8545')) {
+        Fail 'Hardhat RPC did not become ready after reset. Run: docker compose logs hardhat'
+    }
+
+    $deployStatus = ''
+}
+
+if ($deployStatus -notmatch '^Exited \(0\)' -or -not $contractReady) {
     & docker compose up --detach hardhat-deploy
     if ($LASTEXITCODE -ne 0) {
         Fail "Could not start Smart Contract deployment. Run: docker compose logs hardhat-deploy"
