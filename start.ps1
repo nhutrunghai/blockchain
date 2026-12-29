@@ -46,6 +46,26 @@ function Wait-Rpc([string]$Url) {
     return $false
 }
 
+function Remove-StaleContainer([string]$Name) {
+    $containerId = (& docker ps -a --filter "name=^/$Name$" --format '{{.ID}}' 2>$null | Out-String).Trim()
+    if (-not $containerId) {
+        return
+    }
+
+    $labelsJson = (& docker inspect --format '{{json .Config.Labels}}' $Name 2>$null | Out-String).Trim()
+    $labels = if ($labelsJson) { $labelsJson | ConvertFrom-Json } else { $null }
+    $composeProject = if ($labels) { $labels.'com.docker.compose.project' } else { $null }
+    if ($composeProject -and $composeProject -eq $env:COMPOSE_PROJECT_NAME) {
+        return
+    }
+
+    Write-Host "  Removing stale container $Name from Docker project '$composeProject'..." -ForegroundColor Yellow
+    & docker rm --force $Name *> $null
+    if ($LASTEXITCODE -ne 0) {
+        Fail "Could not remove stale container $Name."
+    }
+}
+
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
     Fail 'Docker was not found. Install Docker Desktop and try again.'
 }
@@ -54,6 +74,17 @@ try {
     docker info *> $null
 } catch {
     Fail 'Docker Engine is not running. Start Docker Desktop and try again.'
+}
+
+foreach ($containerName in @(
+    'agri-trace-hardhat',
+    'agri-trace-hardhat-deploy',
+    'agri-trace-mongodb',
+    'agri-trace-backend',
+    'agri-trace-frontend',
+    'agri-trace-seed'
+)) {
+    Remove-StaleContainer $containerName
 }
 
 Write-Host 'Starting AgriTrace with Docker...' -ForegroundColor Cyan
