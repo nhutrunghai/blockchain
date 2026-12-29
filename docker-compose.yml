@@ -24,6 +24,8 @@ services:
     container_name: agri-trace-hardhat-deploy
     environment:
       HARDHAT_DISABLE_TELEMETRY_PROMPT: "1"
+    volumes:
+      - ./contracts/deployment.local.json:/app/deployment.local.json
     command:
       [
         "sh",
@@ -71,8 +73,11 @@ services:
       BLOCKCHAIN_PACKAGER_PRIVATE_KEY: 0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a
       BLOCKCHAIN_LOGISTICS_PRIVATE_KEY: 0x7c852118294e51e653712a81e05800f419141751be58f605c371e15141b007a6
       BLOCKCHAIN_CONTRACT_ADDRESS: ${BLOCKCHAIN_CONTRACT_ADDRESS:-}
+      BLOCKCHAIN_DEPLOYMENT_FILE: /app/deployment.local.json
     ports:
       - "4000:4000"
+    volumes:
+      - ./contracts/deployment.local.json:/app/deployment.local.json:ro
     depends_on:
       mongodb:
         condition: service_healthy
@@ -98,7 +103,10 @@ services:
       BLOCKCHAIN_PACKAGER_PRIVATE_KEY: 0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a
       BLOCKCHAIN_LOGISTICS_PRIVATE_KEY: 0x7c852118294e51e653712a81e05800f419141751be58f605c371e15141b007a6
       BLOCKCHAIN_CONTRACT_ADDRESS: ${BLOCKCHAIN_CONTRACT_ADDRESS:-}
+      BLOCKCHAIN_DEPLOYMENT_FILE: /app/deployment.local.json
     command: ["node", "dist/scripts/seed.js"]
+    volumes:
+      - ./contracts/deployment.local.json:/app/deployment.local.json:ro
     depends_on:
       mongodb:
         condition: service_healthy

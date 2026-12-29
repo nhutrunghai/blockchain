@@ -10,6 +10,10 @@ $scriptRoot = Split-Path -Parent $MyInvocation.MyCommand.Definition
 $projectRoot = $scriptRoot
 Set-Location -LiteralPath $projectRoot
 $env:COMPOSE_PROJECT_NAME = 'blocktrain'
+$deploymentFile = Join-Path $projectRoot 'contracts\deployment.local.json'
+if (-not (Test-Path -LiteralPath $deploymentFile)) {
+    Set-Content -LiteralPath $deploymentFile -Value "{}" -Encoding utf8
+}
 
 function Fail([string]$Message) {
     Write-Error $Message
@@ -149,9 +153,11 @@ if ($deployStatus -match '^Exited \(0\)') {
 
 if (-not $contractReady) {
     Write-Host '  Contract bytecode was not found at the configured address; resetting the local Hardhat chain...' -ForegroundColor Yellow
-    & docker rm --force agri-trace-hardhat agri-trace-hardhat-deploy *> $null
-    if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne 1) {
-        Fail 'Could not reset the local Hardhat chain.'
+    foreach ($containerName in @('agri-trace-hardhat', 'agri-trace-hardhat-deploy')) {
+        $containerId = (& docker ps -aq --filter "name=^/$containerName$" 2>$null | Out-String).Trim()
+        if ($containerId) {
+            & docker rm --force $containerName *> $null
+        }
     }
 
     $hardhatArgs = @('compose', 'up', '--detach')
@@ -203,10 +209,14 @@ if (-not $contractAddress) {
     Fail 'Smart Contract address is unavailable.'
 }
 $env:BLOCKCHAIN_CONTRACT_ADDRESS = $contractAddress
+& docker cp 'agri-trace-hardhat-deploy:/app/deployment.local.json' $deploymentFile *> $null
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $deploymentFile)) {
+    Fail 'Could not persist the deployed Smart Contract metadata.'
+}
 Write-Host "  Smart Contract: $contractAddress" -ForegroundColor Green
 
 Write-Host '  3/5 Starting backend and frontend...'
-$appArgs = @('compose', 'up', '--detach', '--force-recreate')
+$appArgs = @('compose', 'up', '--detach', '--force-recreate', '--no-deps')
 if (-not $NoBuild -or $Build) { $appArgs += '--build' }
 $appArgs += @('backend', 'frontend')
 & docker @appArgs

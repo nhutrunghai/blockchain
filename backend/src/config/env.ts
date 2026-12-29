@@ -28,4 +28,5 @@ export const env = {
     LOGISTICS: process.env.BLOCKCHAIN_LOGISTICS_PRIVATE_KEY,
   },
   blockchainContractAddress: process.env.BLOCKCHAIN_CONTRACT_ADDRESS,
+  blockchainDeploymentFile: process.env.BLOCKCHAIN_DEPLOYMENT_FILE ?? '/app/deployment.local.json',
 };

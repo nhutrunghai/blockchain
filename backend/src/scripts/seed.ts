@@ -69,11 +69,23 @@ const demoStages: Array<{ stage: Stage; role: Role; username: string; data: Bloc
 ];
 
 async function seedDemoBatch(): Promise<void> {
-  const existing = await Batch.findOne({ batchCode: demoBatchCode }).lean();
-  const existingBlocks = await Block.find({ batchCode: demoBatchCode }).sort({ index: 1 }).lean();
+  let existing = await Batch.findOne({ batchCode: demoBatchCode }).lean();
+  let existingBlocks = await Block.find({ batchCode: demoBatchCode }).sort({ index: 1 }).lean();
   if (existing && existingBlocks.length === demoStages.length && existingBlocks.every((block) => block.onChainStatus === 'CONFIRMED')) {
-    console.log(`Demo batch already seeded: ${demoBatchCode}`);
-    return;
+    if (!blockchainAnchorService.enabled) {
+      console.log(`Demo batch already seeded: ${demoBatchCode}`);
+      return;
+    }
+    const existingOnChainState = await blockchainAnchorService.getHandoverState(demoBatchCode);
+    if (existingOnChainState.exists) {
+      console.log(`Demo batch already seeded: ${demoBatchCode}`);
+      return;
+    }
+    console.log(`Demo batch exists in MongoDB but not on Smart Contract; rebuilding ${demoBatchCode}.`);
+    await Block.deleteMany({ batchCode: demoBatchCode });
+    await Batch.deleteOne({ batchCode: demoBatchCode });
+    existing = null;
+    existingBlocks = [];
   }
   if (existing || existingBlocks.length > 0) {
     throw new Error(`Demo batch ${demoBatchCode} exists but is incomplete. Remove it before reseeding.`);

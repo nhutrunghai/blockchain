@@ -1,4 +1,5 @@
 import { Contract, JsonRpcProvider, Wallet, ethers } from 'ethers';
+import { existsSync, readFileSync } from 'node:fs';
 import { env } from '../config/env';
 import { BlockData, Role, Stage } from '../types';
 
@@ -72,14 +73,28 @@ class BlockchainAnchorService {
   private readonly privateKeys = new Map<Role, string>();
 
   constructor() {
-    if (!env.blockchainRpcUrl || !env.blockchainContractAddress) return;
+    if (!env.blockchainRpcUrl) return;
     this.provider = new JsonRpcProvider(env.blockchainRpcUrl);
-    this.contractAddress = env.blockchainContractAddress;
+    const deploymentAddress = this.readDeploymentAddress();
+    this.contractAddress = deploymentAddress ?? env.blockchainContractAddress;
+    if (!this.contractAddress) return;
     this.contract = new Contract(this.contractAddress, abi, this.provider);
     (Object.keys(env.blockchainPrivateKeys) as Role[]).forEach((role) => {
       const key = env.blockchainPrivateKeys[role];
       if (key) this.privateKeys.set(role, key);
     });
+  }
+
+  private readDeploymentAddress(): string | undefined {
+    try {
+      if (!existsSync(env.blockchainDeploymentFile)) return undefined;
+      const deployment = JSON.parse(readFileSync(env.blockchainDeploymentFile, 'utf8')) as { address?: unknown };
+      return typeof deployment.address === 'string' && /^0x[a-fA-F0-9]{40}$/.test(deployment.address)
+        ? deployment.address
+        : undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   get enabled(): boolean { return !!this.contract; }
