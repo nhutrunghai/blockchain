@@ -69,6 +69,7 @@ const demoStages: Array<{ stage: Stage; role: Role; username: string; data: Bloc
 ];
 
 async function seedDemoBatch(): Promise<void> {
+  // Tao du lieu mau 4 stage va ghi ca vao MongoDB lan Smart Contract.
   let existing = await Batch.findOne({ batchCode: demoBatchCode }).lean();
   let existingBlocks = await Block.find({ batchCode: demoBatchCode }).sort({ index: 1 }).lean();
   if (existing && existingBlocks.length === demoStages.length && existingBlocks.every((block) => block.onChainStatus === 'CONFIRMED')) {
@@ -112,6 +113,7 @@ async function seedDemoBatch(): Promise<void> {
   let previousHash = '0';
   const blocks = [];
 
+  // Moi stage duoc ghi on-chain truoc, sau do luu transaction evidence vao MongoDB.
   for (const [index, item] of demoStages.entries()) {
     const block = blockchainService.createBlock(
       index,
@@ -154,6 +156,7 @@ async function seedDemoBatch(): Promise<void> {
 }
 
 async function seed(): Promise<void> {
+  // Tao tai khoan demo, gan wallet va khoi tao du lieu mau khi chay he thong.
   await mongoose.connect(env.mongoUri);
   for (const account of accounts) {
     await User.findOneAndUpdate(

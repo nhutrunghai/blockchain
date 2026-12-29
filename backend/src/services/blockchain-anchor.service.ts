@@ -52,6 +52,7 @@ export interface RecallEvidence {
 }
 
 function sortObject(value: unknown): unknown {
+  // Sap xep key de cung mot du lieu luon tao ra cung mot hash.
   if (Array.isArray(value)) return value.map(sortObject);
   if (value && typeof value === 'object') {
     return Object.keys(value as Record<string, unknown>).sort().reduce<Record<string, unknown>>((result, key) => {
@@ -63,6 +64,7 @@ function sortObject(value: unknown): unknown {
 }
 
 function dataHash(data: BlockData): string {
+  // Tao hash keccak256 tu du lieu chi tiet cua mot stage.
   return ethers.keccak256(ethers.toUtf8Bytes(JSON.stringify(sortObject(data))));
 }
 
@@ -73,6 +75,7 @@ class BlockchainAnchorService {
   private readonly privateKeys = new Map<Role, string>();
 
   constructor() {
+    // Khoi tao ket noi blockchain va map private key theo tung role.
     if (!env.blockchainRpcUrl) return;
     this.provider = new JsonRpcProvider(env.blockchainRpcUrl);
     const deploymentAddress = this.readDeploymentAddress();
@@ -86,6 +89,7 @@ class BlockchainAnchorService {
   }
 
   private readDeploymentAddress(): string | undefined {
+    // Uu tien dia chi contract vua deploy trong deployment.local.json.
     try {
       if (!existsSync(env.blockchainDeploymentFile)) return undefined;
       const deployment = JSON.parse(readFileSync(env.blockchainDeploymentFile, 'utf8')) as { address?: unknown };
@@ -97,15 +101,23 @@ class BlockchainAnchorService {
     }
   }
 
+  // Cho biet backend da ket noi duoc toi Smart Contract hay chua.
   get enabled(): boolean { return !!this.contract; }
+
+  // Tra ve dia chi Smart Contract dang duoc backend su dung.
   get address(): string | undefined { return this.contractAddress; }
+
+  // Cho controller dung chung cach tao hash voi blockchain.
   hashData(data: BlockData): string { return dataHash(data); }
+
+  // Tra ve dia chi cong khai cua vi thuoc role, khong tra private key.
   walletAddress(role: Role): string | undefined {
     const key = this.privateKeys.get(role);
     return key ? new Wallet(key).address : undefined;
   }
 
   private async write(role: Role, action: (contract: Contract, nonce: number) => Promise<{ wait: () => Promise<{ blockNumber: number; status: number | null } | null>; hash: string }>): Promise<AnchorResult> {
+    // Ham dung chung de chon vi, ky transaction, cho mining va tra bang chung.
     if (!this.contract) return { enabled: false, status: 'DISABLED' };
     const privateKey = this.privateKeys.get(role);
     if (!privateKey) return { enabled: true, status: 'FAILED', contractAddress: this.contractAddress, error: `Chưa cấu hình ví blockchain cho role ${role}.` };
@@ -127,22 +139,27 @@ class BlockchainAnchorService {
   }
 
   createBatch(batchCode: string, productName: string, data: BlockData, actor: string, role: Role): Promise<AnchorResult> {
+    // Ghi lo moi va stage GIEO_TRONG bang vi Farmer.
     return this.write(role, (contract, nonce) => contract.createBatch(batchCode, productName, dataHash(data), actor, { nonce }));
   }
 
   addStage(batchCode: string, stage: Stage, data: BlockData, actor: string, role: Role): Promise<AnchorResult> {
+    // Ghi stage tiep theo bang vi cua role tuong ung.
     return this.write(role, (contract, nonce) => contract.addStage(batchCode, stage, dataHash(data), actor, { nonce }));
   }
 
   proposeHandover(batchCode: string, toHolderAddress: string, role: Role): Promise<AnchorResult> {
+    // Gui de xuat ban giao tu ben dang giu sang ben tiep theo.
     return this.write(role, (contract, nonce) => contract.proposeHandover(batchCode, toHolderAddress, { nonce }));
   }
 
   acceptHandover(batchCode: string, role: Role): Promise<AnchorResult> {
+    // Ben nhan ky transaction de xac nhan hoan tat ban giao.
     return this.write(role, (contract, nonce) => contract.acceptHandover(batchCode, { nonce }));
   }
 
   async getHandoverState(batchCode: string): Promise<HandoverState> {
+    // Doc trang thai lo va thong tin ban giao tu blockchain.
     if (!this.contract) return { enabled: false, exists: false, recalled: false };
     try {
       const batch = await this.contract.getBatch(batchCode);
@@ -162,10 +179,12 @@ class BlockchainAnchorService {
   }
 
   recall(batchCode: string, actor: string, reason: string, role: Role): Promise<AnchorResult> {
+    // Gui giao dich thu hoi lo; thong thuong chi Admin duoc phep goi.
     return this.write(role, (contract, nonce) => contract.recallBatch(batchCode, actor, reason, { nonce }));
   }
 
   async getRecallEvidence(batchCode: string): Promise<RecallEvidence | undefined> {
+    // Doc event BatchRecalled de lay bang chung thu hoi.
     if (!this.contract) return undefined;
     try {
       const batchId = ethers.keccak256(ethers.toUtf8Bytes(batchCode));
@@ -190,6 +209,7 @@ class BlockchainAnchorService {
     }
   }
 
+  // Hash lai du lieu hien tai va so sanh voi hash tren Smart Contract.
   async verify(batchCode: string, index: number, data: BlockData): Promise<AnchorVerification> {
     if (!this.contract) return { enabled: false, valid: false, reason: 'Chưa cấu hình Smart Contract local.' };
     try {
